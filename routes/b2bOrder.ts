@@ -17,6 +17,55 @@ export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
       const orderLinesData = body.orderLinesData || ''
+      
+      let isValidJson = false
+      try {
+        JSON.parse(orderLinesData)
+        isValidJson = true
+      } catch {
+        // Not valid JSON
+      }
+
+      if (!isValidJson) {
+        const normalized = orderLinesData.toLowerCase()
+        const dangerousWords = [
+          'constructor',
+          'prototype',
+          '__proto__',
+          'process',
+          'require',
+          'exec',
+          'spawn',
+          'child_process',
+          'global',
+          'globalthis',
+          'mainmodule',
+          'reflect',
+          'proxy',
+          'object',
+          'import',
+          'eval',
+          'vm'
+        ]
+        
+        const hasDangerousWord = dangerousWords.some(word => normalized.includes(word))
+        
+        if (hasDangerousWord || orderLinesData.includes('Function')) {
+          next(new Error('Blocked dangerous keyword.'))
+          return
+        }
+
+        if (orderLinesData.includes('\\')) {
+          next(new Error('Blocked dangerous backslash escape.'))
+          return
+        }
+
+        if (/[a-zA-Z0-9_$\])}'"]\s*\[/.test(orderLinesData)) {
+          next(new Error('Blocked dangerous bracket property access.'))
+          return
+        }
+      }
+
       try {
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
